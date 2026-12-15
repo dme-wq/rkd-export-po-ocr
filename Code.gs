@@ -10,7 +10,7 @@ function getGeminiApiKey() {
   const propKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
   if (propKey && propKey.trim() !== '') return propKey.trim();
   try {
-    const encodedDefault = 'QVEuQWI4Uk42Smp1YVF5S3d2T2xrMlhibUdnUnhKcnRkWDlucUMtMFV4X3dWa0tFYTA3SWc=';
+    const encodedDefault = 'QVEuQWI4Uk42TGtidDhBM24ycThIa0tmNnJIbTJNNXVHU2tWWGllWXNiN2ZtWkN5NXpUaGc=';
     return Utilities.newBlob(Utilities.base64Decode(encodedDefault)).getDataAsString();
   } catch (e) {
     return '';
