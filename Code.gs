@@ -435,6 +435,7 @@ function callGeminiAPI(documentParts) {
     'gemini-2.5-flash',
     'gemini-3-flash-preview',
     'gemini-flash-lite-latest',
+    'gemini-3.1-flash-lite',
     'gemini-flash-latest'
   ];
   
@@ -474,50 +475,69 @@ ${JSON.stringify(expectedJsonStructure, null, 2)}`;
     muteHttpExceptions: true
   };
 
-  let jsonResponse = null;
+  let parsedData = null;
   let lastErrorMsg = '';
-  for (let i = 0; i < models.length; i++) {
-    const model = models[i];
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-    const response = UrlFetchApp.fetch(url, options);
-    const statusCode = response.getResponseCode();
-    const rawText = response.getContentText();
-    try {
-      jsonResponse = JSON.parse(rawText);
-    } catch (parseErr) {
-      jsonResponse = { error: { code: statusCode, message: rawText || ('HTTP ' + statusCode) } };
-    }
+  const unavailableModels = {};
+  const maxRounds = 2;
 
-    if (!jsonResponse.error && jsonResponse.candidates && jsonResponse.candidates.length > 0) {
-      break;
+  for (let round = 0; round < maxRounds && !parsedData; round++) {
+    if (round > 0) {
+      Utilities.sleep(2000);
     }
+    for (let i = 0; i < models.length; i++) {
+      const model = models[i];
+      if (unavailableModels[model]) continue;
 
-    const errCode = (jsonResponse.error && jsonResponse.error.code) || statusCode;
-    const errMsg = (jsonResponse.error && jsonResponse.error.message) || ('HTTP ' + statusCode);
-    lastErrorMsg = errMsg;
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      let statusCode = 0;
+      let rawText = '';
+      let jsonResponse = null;
 
-    const isTransient = [404, 429, 500, 502, 503, 504].includes(errCode) ||
-      /high demand|overloaded|unavailable|try again|rate limit|quota/i.test(errMsg);
-    if (!isTransient || i === models.length - 1) {
-      throw new Error("Gemini API Error: " + errMsg);
+      try {
+        const response = UrlFetchApp.fetch(url, options);
+        statusCode = response.getResponseCode();
+        rawText = response.getContentText();
+        jsonResponse = JSON.parse(rawText);
+      } catch (fetchOrParseErr) {
+        jsonResponse = { error: { code: statusCode || 500, message: rawText || fetchOrParseErr.message } };
+      }
+
+      if (!jsonResponse.error && jsonResponse.candidates && jsonResponse.candidates.length > 0) {
+        try {
+          let contentText = jsonResponse.candidates[0].content.parts[0].text;
+          contentText = contentText.replace(/^```json/mi, '').replace(/```$/m, '').trim();
+          parsedData = JSON.parse(contentText);
+          break;
+        } catch (e) {
+          lastErrorMsg = "Failed to parse Gemini response (" + model + "): " + e.message;
+          Utilities.sleep(800);
+          continue;
+        }
+      }
+
+      const errCode = (jsonResponse.error && jsonResponse.error.code) || statusCode;
+      const errMsg = (jsonResponse.error && jsonResponse.error.message) || ('HTTP ' + statusCode);
+      lastErrorMsg = errMsg;
+
+      if (errCode === 404) {
+        unavailableModels[model] = true;
+      }
+
+      const isTransient = [404, 429, 500, 502, 503, 504].includes(errCode) ||
+        /high demand|overloaded|unavailable|try again|rate limit|quota/i.test(errMsg);
+      if (!isTransient) {
+        throw new Error("Gemini API Error: " + errMsg);
+      }
+      Utilities.sleep(800);
     }
-    Utilities.sleep(800);
   }
 
-  if (!jsonResponse || jsonResponse.error) {
-    throw new Error("Gemini API Error: " + (lastErrorMsg || 'Unknown error'));
+  if (!parsedData) {
+    throw new Error("Gemini API Error: " + (lastErrorMsg || 'All Gemini models are temporarily busy. Please try again.'));
   }
 
-  try {
-    let contentText = jsonResponse.candidates[0].content.parts[0].text;
-    // Strip markdown JSON wrapping if present
-    contentText = contentText.replace(/^```json/mi, '').replace(/```$/m, '').trim();
-    let parsedData = JSON.parse(contentText);
-    parsedData = enrichExtractedItems(parsedData);
-    return formatExtractedObjectDates(parsedData, config);
-  } catch (e) {
-    throw new Error("Failed to parse Gemini response: " + e.message);
-  }
+  parsedData = enrichExtractedItems(parsedData);
+  return formatExtractedObjectDates(parsedData, config);
 }
 
 function enrichExtractedItems(data) {

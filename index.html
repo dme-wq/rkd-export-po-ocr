@@ -3089,7 +3089,13 @@
 
       try {
         const fileDataArray = await Promise.all(uploadedFiles.map(f => readFileAsBase64(f)));
-        const response = await callBackend('processMultipleFiles', fileDataArray);
+        let response = await callBackend('processMultipleFiles', fileDataArray);
+
+        if (!response.success && response.error && /high demand|overloaded|unavailable|try again|rate limit|503|429/i.test(response.error)) {
+          document.getElementById('loadingSubText').textContent = 'AI server busy — retrying automatically with backup model...';
+          await new Promise(r => setTimeout(r, 2500));
+          response = await callBackend('processMultipleFiles', fileDataArray);
+        }
 
         document.getElementById('overlay').style.display = 'none';
 
