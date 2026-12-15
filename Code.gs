@@ -431,7 +431,12 @@ function callGeminiAPI(documentParts) {
   };
 
   const apiKey = getGeminiApiKey();
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${apiKey}`;
+  const models = [
+    'gemini-2.5-flash',
+    'gemini-3-flash-preview',
+    'gemini-flash-lite-latest',
+    'gemini-flash-latest'
+  ];
   
   const promptText = `You are a highly skilled data extraction AI. You will be provided with one or MULTIPLE Purchase Order (PO) documents (images/pdfs/text). 
 Your task is to merge the data from ALL provided documents into a single JSON object.
@@ -469,11 +474,38 @@ ${JSON.stringify(expectedJsonStructure, null, 2)}`;
     muteHttpExceptions: true
   };
 
-  const response = UrlFetchApp.fetch(url, options);
-  const jsonResponse = JSON.parse(response.getContentText());
-  
-  if (jsonResponse.error) {
-    throw new Error("Gemini API Error: " + jsonResponse.error.message);
+  let jsonResponse = null;
+  let lastErrorMsg = '';
+  for (let i = 0; i < models.length; i++) {
+    const model = models[i];
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+    const response = UrlFetchApp.fetch(url, options);
+    const statusCode = response.getResponseCode();
+    const rawText = response.getContentText();
+    try {
+      jsonResponse = JSON.parse(rawText);
+    } catch (parseErr) {
+      jsonResponse = { error: { code: statusCode, message: rawText || ('HTTP ' + statusCode) } };
+    }
+
+    if (!jsonResponse.error && jsonResponse.candidates && jsonResponse.candidates.length > 0) {
+      break;
+    }
+
+    const errCode = (jsonResponse.error && jsonResponse.error.code) || statusCode;
+    const errMsg = (jsonResponse.error && jsonResponse.error.message) || ('HTTP ' + statusCode);
+    lastErrorMsg = errMsg;
+
+    const isTransient = [404, 429, 500, 502, 503, 504].includes(errCode) ||
+      /high demand|overloaded|unavailable|try again|rate limit|quota/i.test(errMsg);
+    if (!isTransient || i === models.length - 1) {
+      throw new Error("Gemini API Error: " + errMsg);
+    }
+    Utilities.sleep(800);
+  }
+
+  if (!jsonResponse || jsonResponse.error) {
+    throw new Error("Gemini API Error: " + (lastErrorMsg || 'Unknown error'));
   }
 
   try {
