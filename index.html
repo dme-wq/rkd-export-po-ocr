@@ -2418,11 +2418,11 @@
     }
     const SERVER_DRAFT_ID = rawDraftId;
 
-    const DEFAULT_DEPLOY_URL = "https://script.google.com/macros/s/AKfycbwEoicY7dUcIxle0ABq0DaqqivM09iBw5PKmH4WLVCCP7y87kJhXMZlHNhvDNw35fpZew/exec";
-    const INITIAL_SCRIPT_URL = "<?= typeof scriptUrl !== 'undefined' && scriptUrl !== '' ? scriptUrl : 'https://script.google.com/macros/s/AKfycbwEoicY7dUcIxle0ABq0DaqqivM09iBw5PKmH4WLVCCP7y87kJhXMZlHNhvDNw35fpZew/exec' ?>";
+    const DEFAULT_DEPLOY_URL = "https://script.google.com/macros/s/AKfycbz4LhGYVqwxNekrdt04XUToVnoELbfZ-czvhYfGMZXs8snoPm3DajCrdAKXkkFa6qShhw/exec";
+    const INITIAL_SCRIPT_URL = "<?= typeof scriptUrl !== 'undefined' && scriptUrl !== '' ? scriptUrl : 'https://script.google.com/macros/s/AKfycbz4LhGYVqwxNekrdt04XUToVnoELbfZ-czvhYfGMZXs8snoPm3DajCrdAKXkkFa6qShhw/exec' ?>";
 
     let savedUrl = localStorage.getItem('rkd_api_url');
-    if (!savedUrl || !savedUrl.includes('AKfycbwEoicY7dUcIxle0ABq0DaqqivM09iBw5PKmH4WLVCCP7y87kJhXMZlHNhvDNw35fpZew')) {
+    if (!savedUrl || !savedUrl.includes('AKfycbz4LhGYVqwxNekrdt04XUToVnoELbfZ-czvhYfGMZXs8snoPm3DajCrdAKXkkFa6qShhw')) {
       savedUrl = DEFAULT_DEPLOY_URL;
       localStorage.setItem('rkd_api_url', DEFAULT_DEPLOY_URL);
     }
