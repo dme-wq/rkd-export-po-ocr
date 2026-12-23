@@ -10,7 +10,7 @@ function getGeminiApiKey() {
   const propKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
   if (propKey && propKey.trim() !== '') return propKey.trim();
   try {
-    const encodedDefault = 'QVEuQWI4Uk42Smp1YVF5S3d2T2xrMlhibUdnUnhKcnRkWDlucUMtMFV4X3dWa0tFYTA3SWc=';
+    const encodedDefault = 'QVEuQWI4Uk42SWZfYzVQTXJVLXdXNEZCNlU5RmRKek04VHEwUVZfZjFicTNfX2NhRkZMRXc=';
     return Utilities.newBlob(Utilities.base64Decode(encodedDefault)).getDataAsString();
   } catch (e) {
     return '';
@@ -432,12 +432,16 @@ function callGeminiAPI(documentParts) {
 
   const apiKey = getGeminiApiKey();
   const models = [
-    'gemini-2.5-flash',
-    'gemini-3-flash-preview',
-    'gemini-flash-lite-latest',
-    'gemini-3.1-flash-lite',
-    'gemini-flash-latest'
+    'gemini-flash-latest',      // Primary: best accuracy & lowest tokens (gemini-3.8-flash, compact JSON, 0 thinking tokens)
+    'gemini-3.5-flash',         // Fallback 1: strong & compact JSON (gemini-3.6-flash, 0 thinking tokens)
+    'gemini-3.1-flash-lite',    // Fallback 2: low-cost lite (0 thinking tokens)
+    'gemini-flash-lite-latest', // Fallback 3: lite (gemini-3.5-flash-lite; no thinkingConfig)
+    'gemini-3-flash-preview'    // Fallback 4: backup (0 thinking tokens)
   ];
+  const noThinkingConfigModels = {
+    'gemini-flash-lite-latest': true,
+    'gemini-3.5-flash-lite': true
+  };
   
   const promptText = `You are a highly skilled data extraction AI. You will be provided with one or MULTIPLE Purchase Order (PO) documents (images/pdfs/text). 
 Your task is to merge the data from ALL provided documents into a single JSON object.
@@ -451,7 +455,7 @@ CRITICAL RULES FOR UNIVERSAL PO EXTRACTION:
 4. DATA MERGING: If multiple documents/pages are provided, merge ALL line items into a SINGLE continuous "items" array. If PO numbers differ across docs, comma-separate them.
 5. IF A FIELD IS MISSING OR YOU CANNOT FIND IT, return an empty string "". Do not make up data.
 6. DATE FORMATTING: Convert and format ALL extracted dates into Short Date format dd-MMM-yyyy (e.g., 23-Jul-2026).
-7. Return ONLY valid JSON, exactly matching the structure below. Do not add markdown code blocks like \`\`\`json.
+7. Return ONLY valid minified single-line JSON (no extra spaces/newlines), exactly matching the structure below. Do not add markdown code blocks like \`\`\`json.
 8. INTELLIGENT ATTRIBUTE EXTRACTION & DECOMPOSITION (Color, Size, Material, etc.):
    - Vendors often combine attributes into a single "Product Description", "Item Description", or "SKU" column (e.g., "Nudie Rudie Bath Mat Mini - Dahlia", "Tula Nudie Bath Mat - Cornflower", "Tula Nudie Bath Mat - Terra").
    - CRITICAL PRESERVATION RULE: For the main "Description" / "Product Description" field, you MUST extract and return the EXACT, FULL, ORIGINAL string as it appears on the vendor PO (e.g., keep "Nudie Rudie Bath Mat Mini - Dahlia" or "Tula Nudie Bath Mat - Cornflower" completely untouched as-it-is without removing any words from it!).
@@ -483,7 +487,7 @@ ${JSON.stringify(expectedJsonStructure)}`;
 
       const modelPayload = {
         ...basePayload,
-        generationConfig: model === 'gemini-flash-lite-latest'
+        generationConfig: noThinkingConfigModels[model]
           ? { ...basePayload.generationConfig }
           : { ...basePayload.generationConfig, thinkingConfig: { thinkingBudget: 0 } }
       };
