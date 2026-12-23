@@ -10,7 +10,7 @@ function getGeminiApiKey() {
   const propKey = PropertiesService.getScriptProperties().getProperty('GEMINI_API_KEY');
   if (propKey && propKey.trim() !== '') return propKey.trim();
   try {
-    const encodedDefault = 'QVEuQWI4Uk42TGtidDhBM24ycThIa0tmNnJIbTJNNXVHU2tWWGllWXNiN2ZtWkN5NXpUaGc=';
+    const encodedDefault = 'QVEuQWI4Uk42Smp1YVF5S3d2T2xrMlhibUdnUnhKcnRkWDlucUMtMFV4X3dWa0tFYTA3SWc=';
     return Utilities.newBlob(Utilities.base64Decode(encodedDefault)).getDataAsString();
   } catch (e) {
     return '';
@@ -412,7 +412,7 @@ function callGeminiAPI(documentParts) {
     if (fieldName && fieldName.toLowerCase().includes('size')) {
       return 'string (BE HIGHLY INTELLIGENT: Extract Size/Dimensions by analyzing Description, SKU, or columns. Sizes include standard letters (S, M, L, XL), words (Mini, Large), OR numerical dimensions/combinations (e.g., 17x24, 17X24, 50x50 cm, 20"x30"). Recognize valid measurement formats. Do NOT guess random text. If no actual size/measurement exists, return an empty string "")';
     }
-    return 'string (Extract clean text. If embedded in combined fields, parse and extract accurately without altering original source text)';
+    return 'string';
   };
 
   let mainSchema = {};
@@ -458,21 +458,14 @@ CRITICAL RULES FOR UNIVERSAL PO EXTRACTION:
    - CRITICAL ATTRIBUTE MINING RULE: At the same time, you MUST act as an intelligent analyst to populate separate attribute fields (like Color, Size, Material, or any newly configured fields). Deeply examine the full description and SKU text. If a color (e.g., Dahlia, Cornflower, Terra, Blue, Red, Natural, etc.) or size (e.g., Mini, Small, XL, 50x70cm, etc.) is mentioned—whether separated by hyphens (-), slashes (/), commas, parentheses, or embedded directly—you MUST automatically extract and copy those specific values into their respective Color/Size/attribute fields without altering or deleting anything from the main description!
 
 Required JSON Structure:
-${JSON.stringify(expectedJsonStructure, null, 2)}`;
+${JSON.stringify(expectedJsonStructure)}`;
 
-  const payload = {
+  const basePayload = {
     contents: [ { parts: [ { text: promptText }, ...documentParts ] } ],
     generationConfig: {
       temperature: 0.1,
       responseMimeType: "application/json"
     }
-  };
-
-  const options = {
-    method: 'post',
-    contentType: 'application/json',
-    payload: JSON.stringify(payload),
-    muteHttpExceptions: true
   };
 
   let parsedData = null;
@@ -487,6 +480,20 @@ ${JSON.stringify(expectedJsonStructure, null, 2)}`;
     for (let i = 0; i < models.length; i++) {
       const model = models[i];
       if (unavailableModels[model]) continue;
+
+      const modelPayload = {
+        ...basePayload,
+        generationConfig: model === 'gemini-flash-lite-latest'
+          ? { ...basePayload.generationConfig }
+          : { ...basePayload.generationConfig, thinkingConfig: { thinkingBudget: 0 } }
+      };
+
+      const options = {
+        method: 'post',
+        contentType: 'application/json',
+        payload: JSON.stringify(modelPayload),
+        muteHttpExceptions: true
+      };
 
       const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
       let statusCode = 0;
